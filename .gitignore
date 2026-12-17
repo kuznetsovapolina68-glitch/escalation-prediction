@@ -1,0 +1,10 @@
+# Реальные диалоги никогда не попадают в репозиторий
+data/
+*.csv
+*.xlsx
+*.parquet
+reports/
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
