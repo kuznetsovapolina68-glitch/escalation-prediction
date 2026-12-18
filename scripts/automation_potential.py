@@ -13,10 +13,9 @@
 Вход — выгрузка после scripts/clean_export.py (нужны message_at и operator_reply_kind);
 исключаются те же дубли и перезапуски, что в scripts/prepare_export.py.
 Запуск из корня:
-    PYTHONPATH=. python scripts/automation_potential.py dialogs_clean.csv --out reports/automation \
-        --pool-chats N_ПУЛА --sample-chats N_ВЫБОРКИ
-  --pool-chats и --sample-chats (чатов в пуле компании и у клиентов выборки, включая пустые;
-  берутся из описания выгрузки) нужны только для оценки на весь пул; без них она пропускается.
+    python scripts/automation_potential.py dialogs_clean.csv --out reports/automation
+Оценка на весь пул компании считается, только если заданы --pool-chats и --sample-chats:
+число чатов в пуле компании и у клиентов выборки (включая пустые) из описания выгрузки.
 """
 import argparse
 import json
@@ -108,10 +107,12 @@ def main():
             "operator_replies": round(raw_replies * scale),
             "generic": round(raw_replies * scale * share.get(GENERIC, 0)),
             "generic_or_status": round(raw_replies * scale * (share.get(GENERIC, 0) + share.get(STATUS, 0))),
-            "assumption": "доля ответов операторов на чат в пуле такая же, как в выборке; масштаб = чаты пула / чаты выборки",
+            "assumption": ("доля ответов операторов на чат в пуле такая же, как в выборке; "
+                           "масштаб = чаты пула / чаты выборки"),
         }
     fam.round(3).to_csv(out / "families.csv", index=False)
-    (out / "automation.json").write_text(json.dumps(result, ensure_ascii=False, indent=2, default=float), encoding="utf-8")
+    report = json.dumps(result, ensure_ascii=False, indent=2, default=float)
+    (out / "automation.json").write_text(report, encoding="utf-8")
 
     # график: доля ответов операторов по семействам, цвет — категория
     top = fam.head(11).iloc[::-1]

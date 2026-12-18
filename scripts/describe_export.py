@@ -1,10 +1,12 @@
-"""Анализ выгрузки диалогов поддержки для ВКР: таблицы и графики.
+"""Описательная статистика выгрузки диалогов поддержки: таблицы и графики.
 
-Вход — dialogs_clean.csv (после clean_dialogs.py). В результаты попадают
+Вход — dialogs_clean.csv (после scripts/clean_export.py). В результаты попадают
 только агрегаты, без текстов реплик.
-Запуск:  python scripts/describe_export.py dialogs_v2_clean.csv reports/descriptive
 
-Что считается «рабочей выборкой» (можно поменять в FILTER ниже):
+Запуск из корня:
+    python scripts/describe_export.py dialogs_clean.csv reports/descriptive
+
+Что считается «рабочей выборкой» (задаётся в main):
   - без диалогов-дублей (dup_of пусто);
   - диалоги «только кнопки» остаются в счёте обращений,
     но время ответа считается только по репликам без флага role_suspect.
@@ -120,7 +122,8 @@ def fig_handoff(d, out):
         rows.append({"intent": it, "dialogs": len(s),
                      "announced_%": 100 * s.announced.mean(),
                      "operator_replied_%": 100 * s.handoff.mean(),
-                     "beyond_template_%_of_replied": 100 * (s.operator_action == "beyond_bot").sum() / max(s.handoff.sum(), 1)})
+                     "beyond_template_%_of_replied":
+                         100 * (s.operator_action == "beyond_bot").sum() / max(s.handoff.sum(), 1)})
     t = pd.DataFrame(rows).round(1)
     t.to_csv(out / "handoff_by_intent.csv", index=False)
 
@@ -263,8 +266,10 @@ def main(src, out_dir):
         "клиентов": d.client_id.nunique(),
         "доля с передачей специалисту, %": round(100 * d.announced.mean(), 1),
         "доля с ответом оператора, %": round(100 * d.handoff.mean(), 1),
-        "передано, но оператор не ответил, %": round(100 * (d.announced & ~d.handoff).sum() / max(d.announced.sum(), 1), 1),
-        "ответы только шаблонами, % от диалогов с ответом": round(100 * (d.operator_action == "template").sum() / max(d.handoff.sum(), 1), 1),
+        "передано, но оператор не ответил, %":
+            round(100 * (d.announced & ~d.handoff).sum() / max(d.announced.sum(), 1), 1),
+        "ответы только шаблонами, % от диалогов с ответом":
+            round(100 * (d.operator_action == "template").sum() / max(d.handoff.sum(), 1), 1),
         "медиана ожидания оператора, мин": round(d.wait_min.median(), 1),
         "медиана реплик в диалоге": int(d.turns.median()),
     }
@@ -283,5 +288,5 @@ def main(src, out_dir):
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        sys.exit("usage: python scripts/describe_export.py dialogs_v2_clean.csv reports/descriptive")
+        sys.exit("usage: python scripts/describe_export.py dialogs_clean.csv reports/descriptive")
     main(sys.argv[1], sys.argv[2])

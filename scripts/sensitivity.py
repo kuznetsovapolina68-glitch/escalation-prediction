@@ -6,7 +6,7 @@
 3. Качество по шагу диалога: насколько рано модель различает классы.
 
 Запуск из корня:
-    python scripts/sensitivity.py --data data/dialogs.csv --lexicon domain --out reports/sensitivity.json
+    PYTHONPATH=. python scripts/sensitivity.py --data data/dialogs.csv --lexicon domain
 """
 import argparse
 import json

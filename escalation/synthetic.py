@@ -28,7 +28,8 @@ def generate(n_clients=900, n_dialogs=3000, signal=1.0, seed=0) -> pd.DataFrame:
         # клиенты приходят волнами, чтобы в Q4 были и новые клиенты
         client = int(rng.normal((when - start).days / 364 * n_clients, 90))
         hard, stuck, upset = rng.random(3) < (.4, .35, .3)
-        need = rng.random() < 1 / (1 + np.exp(-(-2.2 + 1.3 * (1 - signal) + signal * (1.2 * hard + 1.8 * stuck + 1.2 * upset))))
+        logit = -2.2 + 1.3 * (1 - signal) + signal * (1.2 * hard + 1.8 * stuck + 1.2 * upset)
+        need = rng.random() < 1 / (1 + np.exp(-logit))
         intent = str(rng.choice(list(TOPICS)))
         first = TOPICS[intent] + (". " + ", ".join(rng.permutation(DETAILS)[:4]) if hard else "")
         turns = [("client", first)]

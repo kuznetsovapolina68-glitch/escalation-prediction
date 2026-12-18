@@ -148,7 +148,8 @@ def text_signal(parts, mods, turns, n_boot, seed=0):
     texts = client_texts(turns)
     tr, va, te = (parts[k].merge(texts, on=["dialog_id", "step"], how="left") for k in ("train", "valid", "test"))
     vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), min_df=5, sublinear_tf=True, max_features=50000)
-    T = [vec.fit_transform(tr["client_text"].fillna(""))] + [vec.transform(x["client_text"].fillna("")) for x in (va, te)]
+    T = [vec.fit_transform(tr["client_text"].fillna(""))]
+    T += [vec.transform(x["client_text"].fillna("")) for x in (va, te)]
     sc = StandardScaler().fit(tr[features.FEATURES])
     F = [sp.csr_matrix(sc.transform(x[features.FEATURES])) for x in (tr, va, te)]
     variants = {"text": T, "text+4f": [sp.hstack([t, f]).tocsr() for t, f in zip(T, F)]}

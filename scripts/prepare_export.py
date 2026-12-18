@@ -1,10 +1,10 @@
 """Подготовка выгрузки компании-партнёра к эксперименту.
 
-Вход — dialogs_v2_clean.csv (выгрузка компании после чистки clean_dialogs.py:
+Вход — dialogs_clean.csv (выгрузка компании после scripts/clean_export.py:
 добавлены флаги dup_of и quick_restart). Выход — CSV в формате docs/data_format.md.
 
 Запуск из корня:
-    python scripts/prepare_export.py ~/Downloads/dialogs_v2_clean.csv data/dialogs.csv
+    python scripts/prepare_export.py dialogs_clean.csv data/dialogs.csv
 
 Что исключается и почему:
   - dup_of — диалог полностью повторяет более ранний диалог того же клиента;
@@ -33,5 +33,5 @@ def main(src: str, dst: str) -> None:
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        sys.exit("usage: python scripts/prepare_export.py dialogs_v2_clean.csv data/dialogs.csv")
+        sys.exit("usage: python scripts/prepare_export.py dialogs_clean.csv data/dialogs.csv")
     main(sys.argv[1], sys.argv[2])

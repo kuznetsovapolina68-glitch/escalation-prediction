@@ -1,7 +1,7 @@
 """Ручная разметка 200 диалогов (docs/annotation_guide.md): выборка, согласие, проверка метки.
 
 Шаг 1 — файлы для двух разметчиков:
-    python scripts/annotation_sample.py sample
+    PYTHONPATH=. python scripts/annotation_sample.py sample
   data/annotation/annotator_A.xlsx и annotator_B.xlsx — 200 диалогов, авто-метка скрыта,
   порядок у разметчиков разный, на листе «Инструкция» — правила разметки; key.csv — ключ
   (номер → dialog_id, группа, авто-метка), разметчикам его не показывать.
@@ -10,7 +10,7 @@
   Поэтому все оценки по генеральной совокупности считаются с весами N_группы / n_группы.
 
 Шаг 2 — когда оба файла заполнены (столбец label: 1, 0 или ?):
-    python scripts/annotation_sample.py score
+    PYTHONPATH=. python scripts/annotation_sample.py score
   Печатает каппу Коэна и долю «?», пишет consensus.csv: совпавшие метки уже проставлены,
   в расхождениях столбец final пуст — его заполняют после обсуждения и запускают score снова.
   Затем считает: насколько авто-метка совпадает с ручной (по группам и с весами),
@@ -88,7 +88,9 @@ def read_labels(out, who):
 
 
 def weighted_rates(g, w):
-    """Оценки по генеральной совокупности: g — ручная метка, a — авто-метка, w — вес группы."""
+    """Оценки по генеральной совокупности.
+
+    g — таблица с авто-меткой (auto) и ручной меткой (gold), w — веса строк N_группы / n_группы."""
     a, g, w = g["auto"].to_numpy(), g["gold"].to_numpy(), w
 
     def share(num, den):
@@ -149,7 +151,8 @@ def score(path, out, lexicon="base", n_boot=2000):
     else:
         cons = both.assign(final=np.where(both["a"] == both["b"], both["a"], ""))
         cons.reset_index().to_csv(cons_path, index=False)
-        print(f"Создан {cons_path}: в {int((cons['final'] == '').sum())} расхождениях заполните final после обсуждения.")
+        n_open = int((cons["final"] == "").sum())
+        print(f"Создан {cons_path}: в {n_open} расхождениях заполните final после обсуждения.")
     final = cons["final"].fillna("").str.strip()
     gold = final[final.isin(["0", "1"])].astype(int)
     if (final == "").any():

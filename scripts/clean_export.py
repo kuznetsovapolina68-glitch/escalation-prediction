@@ -1,7 +1,8 @@
 """Чистка готовой выгрузки dialogs.csv для ВКР.
 
 Исходный файл не меняется, результат пишется в новый.
-Запуск:  python scripts/clean_export.py dialogs.csv dialogs_clean.csv
+Запуск из корня:
+    python scripts/clean_export.py dialogs.csv dialogs_clean.csv
 
 Что делает:
   1. Тексты: убирает HTML-теги (<br/> -> перевод строки), пробелы по краям.

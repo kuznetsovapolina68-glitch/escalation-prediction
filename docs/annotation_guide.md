@@ -20,4 +20,4 @@
 
 Согласие считается каппой Коэна (`stats.cohen_kappa`) по диалогам без «?». Порог: κ ≥ 0,7.
 Доля «?» указывается отдельно. Расхождения обсуждаются после подсчёта каппы, итог
-записывается в `consensus.csv` (столбец `final`). Подсчёт: `python scripts/annotation_sample.py score`.
+записывается в `consensus.csv` (столбец `final`). Подсчёт: `PYTHONPATH=. python scripts/annotation_sample.py score`.
