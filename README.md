@@ -13,9 +13,9 @@ flowchart LR
     A["Выгрузка диалогов"] --> B["Очистка и обезличивание"]
     B --> C["Метка по исходу диалога"]
     B --> D["Признаки на шаге t"]
-    C --> E["Модели: обучение Q1–Q2, валидация Q3"]
+    C --> E["Модели<br/>обучение: Q1–Q2<br/>валидация: Q3"]
     D --> E
-    E --> F["Тест Q4: решения по гипотезам"]
+    E --> F["Тест: Q4<br/>решения по гипотезам"]
 ```
 
 ## Постановка
@@ -78,8 +78,8 @@ git clone https://github.com/kuznetsovapolina68-glitch/escalation-prediction.git
 cd escalation-prediction
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python -m pytest                               # тесты, около 10 с
-python -m escalation.experiment --synthetic     # весь эксперимент на искусственных диалогах
+python -m pytest                             # тесты, около 10 с
+python -m escalation.experiment --synthetic  # проверка на искусственных данных
 ```
 
 Режим `--synthetic` проверяет код: зависимости в искусственных диалогах заданы вручную
@@ -91,25 +91,30 @@ python -m escalation.experiment --synthetic     # весь эксперимен�
 Команды выполняются из корня репозитория после `export PYTHONPATH=.`
 
 ```bash
-# 1. Подготовка выгрузки
-python scripts/clean_export.py dialogs.csv dialogs_clean.csv           # обезличивание, флаги дублей
-python scripts/prepare_export.py dialogs_clean.csv data/dialogs.csv    # формат docs/data_format.md
+# 1. Подготовка: обезличивание, флаги дублей, формат docs/data_format.md
+python scripts/clean_export.py dialogs.csv dialogs_clean.csv
+python scripts/prepare_export.py dialogs_clean.csv data/dialogs.csv
 python scripts/describe_export.py dialogs_clean.csv reports/descriptive
 
-# 2. Основной эксперимент: исходные словари (предрегистрировано) и доменные (дополнительно)
-python -m escalation.experiment --data data/dialogs.csv --out reports/main_base.json
-python -m escalation.experiment --data data/dialogs.csv --lexicon domain --out reports/main_domain.json
+# 2. Основной эксперимент: исходные словари (предрегистрировано)
+#    и доменные (дополнительный эксперимент)
+python -m escalation.experiment --data data/dialogs.csv \
+    --out reports/main_base.json
+python -m escalation.experiment --data data/dialogs.csv --lexicon domain \
+    --out reports/main_domain.json
 
 # 3. Устойчивость выводов и дополнительные анализы
-python scripts/sensitivity.py --data data/dialogs.csv --lexicon domain --out reports/sensitivity_domain.json
+python scripts/sensitivity.py --data data/dialogs.csv --lexicon domain \
+    --out reports/sensitivity_domain.json
 python scripts/extra_analyses.py --data data/dialogs.csv --out reports/extra
 
 # 4. Проверка метки ручной разметкой (docs/annotation_guide.md)
-python scripts/annotation_sample.py sample     # файлы для двух разметчиков
-python scripts/annotation_sample.py score      # каппа Коэна, согласие авто-метки с ручной
+python scripts/annotation_sample.py sample   # файлы для двух разметчиков
+python scripts/annotation_sample.py score    # каппа, согласие с авто-меткой
 
 # 5. Прикладная часть: какую долю ответов операторов может взять бот
-python scripts/automation_potential.py dialogs_clean.csv --out reports/automation
+python scripts/automation_potential.py dialogs_clean.csv \
+    --out reports/automation
 ```
 
 Для `clean_export.py` нужен локальный файл `data/merchants.txt` со списком названий мерчантов
@@ -119,23 +124,23 @@ python scripts/automation_potential.py dialogs_clean.csv --out reports/automatio
 
 ```
 escalation/                     пакет: эксперимент целиком
-├── data.py                     проверка формата, маскировка персональных данных
+├── data.py                     проверка формата, маскировка ПДн
 ├── labels.py                   метка «необходимая эскалация»
-├── features.py                 признаки на шаге t: сложность, 4 триггера, тональность, контекст; VIF
-├── split.py                    разделение по времени; клиенты частей не пересекаются
-├── models.py                   простые модели, LogReg (L2), бустинг, калибровка Платта, порог τ*
-├── stats.py                    бутстрэп по клиентам, Делонг, Макнемар, Хольм, каппа, объём выборки
-├── experiment.py               запуск эксперимента и решения по гипотезам
+├── features.py                 признаки на шаге t (четыре фактора), VIF
+├── split.py                    разделение по времени, клиенты не пересекаются
+├── models.py                   простые модели, LogReg, бустинг, калибровка, τ*
+├── stats.py                    бутстрэп по клиентам, Делонг, Макнемар, Хольм
+├── experiment.py               эксперимент целиком и решения по гипотезам
 └── synthetic.py                искусственные диалоги для тестов
 scripts/
-├── clean_export.py             чистка выгрузки: обезличивание, флаги дублей и перезапусков
+├── clean_export.py             чистка: обезличивание, флаги дублей
 ├── prepare_export.py           приведение к формату docs/data_format.md
 ├── describe_export.py          описательная статистика и графики
-├── sensitivity.py              устойчивость: окно метки 3/7/14 дней, модель без контекста, шаги
-├── extra_analyses.py           политика передачи, сегменты, сигнал в тексте, нужный объём данных
-├── annotation_sample.py        ручная разметка: выборка, каппа Коэна, проверка авто-метки
-├── automation_potential.py     прикладная часть: что бот может взять у операторов
-├── null_control.py             контроль ложных находок на искусственных данных
+├── sensitivity.py              окно метки 3/7/14 дней, модель без контекста
+├── extra_analyses.py           политика передачи, сегменты, сигнал в тексте
+├── annotation_sample.py        ручная разметка: выборка, каппа, проверка метки
+├── automation_potential.py     что бот может взять у операторов
+├── null_control.py             контроль ложных находок
 └── precision_simulation.py     точность оценок при разном объёме выборки
 docs/
 ├── data_format.md              формат входных данных
