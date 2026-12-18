@@ -61,3 +61,67 @@ def test_weighted_rates_match_hand_calculation():
     rates = annotation_sample.weighted_rates(labels, np.array([3.0, 3.0, 1.0, 1.0]))
     assert rates == pytest.approx({"gold_prevalence": 3 / 8, "auto_accuracy": 5 / 8, "ppv_auto1": 1 / 2,
                                    "npv_auto0": 1.0, "sensitivity": 1.0, "specificity": 2 / 5})
+
+
+run_stage2 = load("run_stage2")
+
+
+def write_raw(path, rows):
+    pd.DataFrame([{c: r.get(c, "") for c in run_stage2.RAW_COLUMNS} for r in rows]).to_csv(path, index=False)
+
+
+def test_stage2_checks_before_analysis(tmp_path):
+    path = tmp_path / "export2.csv"
+    write_raw(path, [dict(dialog_id="d1", client_id="new", started_at="2025-12-01 00:00"),
+                     dict(dialog_id="d2", client_id="new2", started_at="2026-11-30 23:59")])
+    checks = run_stage2.check_raw(path, {"old"}, dry_run=False)
+    assert (checks["dialogs_raw"], checks["overlap_clients_with_stage1"]) == (2, 0)
+    with pytest.raises(SystemExit):  # клиент уже был в первой выгрузке
+        run_stage2.check_raw(path, {"new"}, dry_run=False)
+    assert run_stage2.check_raw(path, {"new"}, dry_run=True)["overlap_clients_with_stage1"] == 1
+    write_raw(path, [dict(dialog_id="d1", client_id="new", started_at="2026-12-01 00:00")])
+    with pytest.raises(SystemExit):  # вне периода плана
+        run_stage2.check_raw(path, set(), dry_run=False)
+    pd.DataFrame({"dialog_id": ["d1"], "client_id": ["new"]}).to_csv(path, index=False)
+    with pytest.raises(SystemExit):  # не тот формат
+        run_stage2.check_raw(path, set(), dry_run=False)
+
+
+def test_stage2_runs_once(tmp_path):
+    run_stage2.guard(tmp_path)  # результатов ещё нет
+    (tmp_path / "decisions.md").write_text("итог", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        run_stage2.guard(tmp_path)
+
+
+def test_stage2_summary_table():
+    def t(d, lo, hi):
+        return {"diff": d, "low": lo, "high": hi, "p": 0.1, "p_holm": 0.3}
+    result = {"sizes": {"test": {"dialogs": 1321, "steps": 2353, "positive_share": 0.243}},
+              "metrics": {"naive": {"pr_auc": 0.243, "low": 0.213, "high": 0.272}}, "best_baseline": "rule_steps",
+              "tests": {h: t(0.031, -0.004, 0.064) for h in run_stage2.ROWS}
+              | {"H2": t(-0.0004, -0.0011, 0.0003), "H3": t(-0.00001, -0.0003, 0.0002)},
+              "decisions": {h: h == "H4" for h in run_stage2.ROWS}}
+    info = {"started": "2027-03-01 10:00", "input": "export2.csv", "input_sha256": "ab" * 32,
+            "checks": {"dialogs_raw": 30000, "clients_raw": 9000, "period": ["2025-12-01", "2026-11-30"],
+                       "overlap_clients_with_stage1": 0},
+            "code": {"commit": "c" * 40, "frozen_tag": "c" * 40, "changed_since_tag": "", "uncommitted": ""},
+            "dialogs_after_cleaning": 24000, "deviations": [], "stage1": {"domain": result}}
+    text = run_stage2.summarize({"domain": result}, info, dry_run=False)
+    # основная: ДИ включает порог 0,05 -> без вывода; H2: верхняя граница ниже 0,02 -> отвергнута
+    assert "| 0,05 | +0,031 [−0,004; 0,064] | 0,300 | без вывода | +0,031 [−0,004; 0,064] |" in text
+    assert "| H2: шаги без прогресса | 0,02 | −0,0004 [−0,0011; 0,0003] | 0,300 | отвергнута |" in text
+    assert "| 0,02 | 0,0000 [−0,0003; 0,0002] |" in text  # без «−0,0000»
+    assert "**подтверждена**" in text and "ниже целевых 25\u00a0000" in text and "совпадает с тегом" in text
+    assert "Отступления" not in text
+    info["deviations"] = ["после очистки 9\u00a0000 диалогов, меньше минимума (запуск с --accept-small)"]
+    assert "Отступления от плана при запуске" in run_stage2.summarize({"domain": result}, info, dry_run=False)
+    dry = run_stage2.summarize({"domain": result}, info, dry_run=True)
+    assert "НЕ результат" in dry and "совпадают с этапом 1 (`reports/main_domain.json`): да." in dry
+
+
+def test_stage2_code_must_match_frozen_tag():
+    ok = {"commit": "c" * 40, "frozen_tag": "c" * 40, "changed_since_tag": "", "uncommitted": ""}
+    assert run_stage2.code_problem(ok) == ""
+    assert "нет тега" in run_stage2.code_problem(ok | {"frozen_tag": None, "changed_since_tag": None})
+    assert "escalation/features.py" in run_stage2.code_problem(ok | {"changed_since_tag": "escalation/features.py"})
