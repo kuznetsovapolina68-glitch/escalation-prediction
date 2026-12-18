@@ -43,7 +43,7 @@ def coef_ci(train, valid, C, n_boot, seed=0):
     return np.array(out)
 
 
-def run(turns, n_boot=1000, n_boot_coef=200, seed=0):
+def run(turns, n_boot=1000, n_boot_coef=1000, seed=0):
     turns = data.prepare(turns)
     dialogs = labels.label_dialogs(labels.dialog_table(turns))
     steps = features.step_table(turns, dialogs)
@@ -113,7 +113,10 @@ def main():
     ap.add_argument("--synthetic", action="store_true", help="проверка кода на искусственных диалогах")
     ap.add_argument("--out", default="reports/result.json")
     ap.add_argument("--n-boot", type=int, default=1000)
+    ap.add_argument("--lexicon", choices=sorted(features.LEXICONS), default="base",
+                    help="словари недовольства и тональности; domain — дополнительный эксперимент")
     a = ap.parse_args()
+    features.set_lexicon(a.lexicon)
     if bool(a.data) == a.synthetic:
         ap.error("укажите либо --data, либо --synthetic")
     if a.synthetic:
@@ -122,7 +125,7 @@ def main():
     else:
         turns = data.load(a.data)
     result = {"data": "SYNTHETIC: только проверка кода, не результат исследования" if a.synthetic else a.data,
-              **run(turns, a.n_boot)}
+              "lexicon": a.lexicon, **run(turns, a.n_boot)}
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2, default=float), encoding="utf-8")

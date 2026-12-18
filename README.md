@@ -9,7 +9,8 @@
 ## Статус
 
 - Код эксперимента готов и проверен тестами на искусственных диалогах.
-- Результатов на реальных данных пока нет. **Числа режима `--synthetic` не являются
+- Пилот на реальных данных (выгрузка компании-партнёра) прогнан; результаты лежат
+  в `reports/` и в git не попадают. **Числа режима `--synthetic` не являются
   результатами исследования:** зависимости в этих данных заданы вручную.
 
 ## Запуск
@@ -20,6 +21,20 @@ pip install -r requirements.txt
 python -m pytest
 python -m escalation.experiment --synthetic          # проверка кода
 python -m escalation.experiment --data data/pilot.csv # реальные данные
+python -m escalation.experiment --data data/pilot.csv --lexicon domain  # доменные словари
+```
+
+Данные компании-партнёра (из корня, `PYTHONPATH=.`):
+
+```bash
+python scripts/clean_export.py dialogs.csv dialogs_clean.csv          # маски (нужен локальный data/merchants.txt), флаги дублей
+python scripts/prepare_export.py dialogs_clean.csv data/dialogs.csv   # формат docs/data_format.md
+python scripts/describe_export.py dialogs_clean.csv reports/descriptive  # описательная статистика
+python scripts/sensitivity.py --data data/dialogs.csv --lexicon domain    # устойчивость выводов
+python scripts/extra_analyses.py                                        # доп. анализы и графики
+python scripts/annotation_sample.py sample                              # 200 диалогов на разметку
+python scripts/annotation_sample.py score                               # каппа и проверка метки после разметки
+python scripts/automation_potential.py dialogs_clean.csv                # что бот может взять у операторов
 ```
 
 Формат входного файла: [docs/data_format.md](docs/data_format.md).
@@ -37,6 +52,12 @@ python -m escalation.experiment --data data/pilot.csv # реальные дан�
 | `escalation/stats.py` | бутстрэп по клиентам, Делонг, Макнемар, Хольм, каппа, расчёт выборки |
 | `escalation/experiment.py` | весь эксперимент и решения по гипотезам |
 | `escalation/synthetic.py` | искусственные диалоги для тестов |
+| `scripts/*_export.py` | чистка, подготовка и описание выгрузки компании-партнёра |
+| `scripts/sensitivity.py` | окно метки 3/7/14 дней, модель без контекста, качество по шагам |
+| `scripts/extra_analyses.py` | политика передачи, сегменты, сигнал в тексте (TF-IDF), объём данных, разбор ошибок, графики |
+| `scripts/annotation_sample.py` | выборка на ручную разметку (Excel), каппа Коэна, проверка авто-метки по ручной |
+| `scripts/automation_potential.py` | прикладная часть: какую долю ответов операторов может взять бот |
+| `docs/preregistration_stage2.md` | план подтверждающего этапа на новых клиентах (фиксируется до получения данных) |
 
 ## Решения, влияющие на выводы
 
@@ -48,7 +69,9 @@ python -m escalation.experiment --data data/pilot.csv # реальные дан�
 
 ## Ограничения текущей версии
 
-- Тональность и маркеры недовольства определяются по коротким словарям. Для основного
+- Тональность и маркеры недовольства определяются по коротким словарям. Исходные словари
+  на данных компании-партнёра почти не срабатывают; доменные (`--lexicon domain`) составлены по смыслу,
+  без подбора по метке, и описываются как дополнительный эксперимент. Для основного
   корпуса нужна русскоязычная модель тональности, проверенная на ручной разметке.
 - Сложность запроса — длина текста после сжатия (zlib), грубая оценка колмогоровской сложности.
 - «Неответ на уточнение» ловится по косвенным признакам, а не по извлечению сущностей.
