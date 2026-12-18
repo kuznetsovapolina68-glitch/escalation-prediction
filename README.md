@@ -1,5 +1,7 @@
 # Прогноз необходимой эскалации в гибридной поддержке
 
+[![tests](https://github.com/kuznetsovapolina68-glitch/escalation-prediction/actions/workflows/tests.yml/badge.svg)](https://github.com/kuznetsovapolina68-glitch/escalation-prediction/actions/workflows/tests.yml)
+
 Код к магистерской НИР «Мультифакторная классификационная модель предсказания эскалации
 в гибридных AI-системах клиентской поддержки» (МФТИ, «Науки о данных»).
 
@@ -68,7 +70,7 @@ flowchart LR
 
 ## Быстрый старт
 
-Проверено на Python 3.13.
+Проверено на Python 3.13; на GitHub тесты запускаются автоматически при каждом изменении.
 
 ```bash
 git clone https://github.com/kuznetsovapolina68-glitch/escalation-prediction.git
@@ -144,6 +146,7 @@ docs/
 ├── annotation_guide.md         инструкция для разметчиков
 └── preregistration_stage2.md   план подтверждающего этапа
 tests/                          тесты пакета и скриптов
+.github/workflows/tests.yml     автозапуск тестов на GitHub
 ```
 
 ## Методологические решения
