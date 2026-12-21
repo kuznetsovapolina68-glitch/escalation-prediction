@@ -116,8 +116,9 @@ python scripts/automation_potential.py dialogs_clean.csv \
     --out reports/automation
 
 # 6. Этап 2: один запуск по плану docs/preregistration_stage2.md
-#    (проверка на первой выгрузке — тот же скрипт с --dry-run)
-python scripts/run_stage2.py выгрузка_2.csv
+#    (--first — первая выгрузка с теми же хешами id, что у второй;
+#    проверка на первой выгрузке — тот же скрипт с --dry-run)
+python scripts/run_stage2.py выгрузка_2.csv --first выгрузка_1.csv
 ```
 
 Для `clean_export.py` нужен локальный файл `data/merchants.txt` со списком названий мерчантов

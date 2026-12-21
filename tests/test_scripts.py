@@ -87,6 +87,32 @@ def test_stage2_checks_before_analysis(tmp_path):
         run_stage2.check_raw(path, set(), dry_run=False)
 
 
+def test_stage2_first_export_must_match_stage1(tmp_path):
+    cols = ["dialog_id", "client_id", "started_at", "turn", "role", "text", "intent", "operator_action"]
+
+    def write(path, dialogs):  # dialogs: (id, клиент, старт, число реплик)
+        rows = [[d, c, s, t, "client" if t % 2 else "bot", "текст", "пополнение", ""]
+                for d, c, s, n in dialogs for t in range(1, n + 1)]
+        pd.DataFrame(rows, columns=cols).to_csv(path, index=False)
+        return path
+
+    stage1 = write(tmp_path / "stage1.csv", [("d1", "c1", "2026-01-01 10:00:00", 2),
+                                             ("d2", "c1", "2026-01-02 10:00:00", 1),
+                                             ("d3", "c2", "2026-01-03 10:00:00", 1)])
+    same = [("D1", "x1", "2026-01-01 10:00:00", 2), ("D2", "x1", "2026-01-02 10:00:00", 1),
+            ("D3", "x2", "2026-01-03 10:00:00", 1)]
+    # новые id и дубль D4, который очистка убрала, — у того же клиента: годится
+    first = write(tmp_path / "first.csv", same + [("D4", "x1", "2026-01-02 10:00:00", 1)])
+    assert run_stage2.check_first(first, stage1) | {"sha256": ""} == {
+        "file": "first.csv", "sha256": "", "dialogs_stage1": 3, "clients": 2}
+    bad = {"клиенты слиты": [same[0], same[1], ("D3", "x1", "2026-01-03 10:00:00", 1)],
+           "нет диалога этапа 1": same[:2],
+           "дубль у другого клиента": same + [("D4", "x2", "2026-01-02 10:00:00", 1)]}
+    for dialogs in bad.values():
+        with pytest.raises(SystemExit):
+            run_stage2.check_first(write(tmp_path / "bad.csv", dialogs), stage1)
+
+
 def test_stage2_runs_once(tmp_path):
     run_stage2.guard(tmp_path)  # результатов ещё нет
     (tmp_path / "decisions.md").write_text("итог", encoding="utf-8")
@@ -118,6 +144,11 @@ def test_stage2_summary_table():
     assert "Отступления от плана при запуске" in run_stage2.summarize({"domain": result}, info, dry_run=False)
     dry = run_stage2.summarize({"domain": result}, info, dry_run=True)
     assert "НЕ результат" in dry and "совпадают с этапом 1 (`reports/main_domain.json`): да." in dry
+    assert "Клиенты сверены" not in text
+    info["first_export"] = {"file": "dialogs_1.csv", "sha256": "cd" * 32, "dialogs_stage1": 7784, "clients": 2902}
+    text = run_stage2.summarize({"domain": result}, info, dry_run=False)
+    assert "Клиенты сверены с первой выгрузкой dialogs_1.csv (sha256 cdcdcdcdcdcdcdcd…)" in text
+    assert "все 7\u00a0784 диалогов этапа 1, клиенты (2\u00a0902) соответствуют один к одному." in text
 
 
 def test_stage2_code_must_match_frozen_tag():

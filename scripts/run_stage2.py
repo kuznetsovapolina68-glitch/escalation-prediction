@@ -1,11 +1,17 @@
 """Этап 2: однократная подтверждающая проверка на второй выгрузке компании-партнёра.
 
 План, пороги и правила — docs/preregistration_stage2.md. Запуск из корня, один раз:
-    python scripts/run_stage2.py путь/к/выгрузке_2.csv
+    python scripts/run_stage2.py путь/к/выгрузке_2.csv --first путь/к/выгрузке_1.csv
+
+--first — первая выгрузка с теми же хешами id, что у второй (компания пересобрала обе выгрузки
+одним запуском с новой солью). Без него клиенты сверяются с data/dialogs.csv: это верно, только
+если хеши не менялись.
 
 Что делает:
   1. Сверяет код с замороженной версией (тег stage2-frozen) и проверяет выгрузку до анализа:
-     нужные колонки, период старта диалогов, нет клиентов первой выгрузки (data/dialogs.csv).
+     нужные колонки, период старта диалогов, нет клиентов первой выгрузки. Файл из --first
+     сначала сверяется с data/dialogs.csv: в нём должны найтись все диалоги этапа 1, а клиенты —
+     соответствовать один к одному.
   2. Чистит выгрузку теми же скриптами, что и на этапе 1: clean_export.py, затем prepare_export.py.
      Промежуточные файлы — в data/stage2/ (папка data/ в git не попадает).
   3. Проверяет объём после очистки: минимум 12 500 диалогов, целевой объём — 25 000.
@@ -88,6 +94,40 @@ def check_raw(path: Path, stage1_clients: set, dry_run: bool) -> dict:
                  "нужна выгрузка без них.")
     return {"dialogs_raw": int(df["dialog_id"].nunique()), "clients_raw": int(df["client_id"].nunique()),
             "period": [f"{lo:%Y-%m-%d}", f"{hi:%Y-%m-%d}"], "overlap_clients_with_stage1": overlap}
+
+
+KEY_COLUMNS = ["turn", "role", "intent", "operator_action"]
+
+
+def dialog_keys(df: pd.DataFrame) -> pd.Series:
+    """Отпечаток диалога без id и текста (текст меняет очистка): время старта и по каждой реплике —
+    номер, роль, интент, тип ответа оператора. Индекс — dialog_id."""
+    df = df.assign(_turn=df["turn"].astype(int)).sort_values(["dialog_id", "_turn"])
+    turns = df[KEY_COLUMNS].astype(str).agg(":".join, axis=1).groupby(df["dialog_id"]).agg(";".join)
+    return df.groupby("dialog_id")["started_at"].first().astype(str) + "|" + turns
+
+
+def check_first(first: Path, stage1: Path) -> dict:
+    """Первая выгрузка с новыми id годится для проверки новизны клиентов, только если это те же данные,
+    что на этапе 1: каждый диалог этапа 1 находится в ней (дубли, убранные очисткой, — у того же клиента),
+    а клиенты соответствуют один к одному."""
+    cols = ["dialog_id", "client_id", "started_at", *KEY_COLUMNS]
+    new, old = (pd.read_csv(p, usecols=cols, dtype=str, keep_default_na=False) for p in (first, stage1))
+    kn, ko = dialog_keys(new), dialog_keys(old)
+    client_new = new.groupby("dialog_id")["client_id"].first()
+    client_old = old.groupby("dialog_id")["client_id"].first()
+    hit = client_new.groupby(kn).agg(["nunique", "first"]).reindex(ko.values)
+    if hit["nunique"].ne(1).any():  # не найден (NaN) или найден у разных клиентов
+        sys.exit(f"{first.name}: {int(hit['nunique'].ne(1).sum())} диалогов этапа 1 в ней не найдены однозначно. "
+                 "Это не та же первая выгрузка — клиентов второй выгрузки по ней сверять нельзя.")
+    pairs = pd.DataFrame({"old": client_old[ko.index].values, "new": hit["first"].values})
+    one_to_one = (pairs.groupby("old")["new"].nunique().eq(1).all() and pairs.groupby("new")["old"].nunique().eq(1).all()
+                  and new["client_id"].nunique() == old["client_id"].nunique())
+    if not one_to_one:
+        sys.exit(f"{first.name}: клиенты не соответствуют клиентам этапа 1 один к одному — "
+                 "клиентов второй выгрузки по ней сверять нельзя.")
+    return {"file": first.name, "sha256": sha256(first), "dialogs_stage1": int(len(ko)),
+            "clients": int(old["client_id"].nunique())}
 
 
 def git(*args) -> str:
@@ -187,6 +227,12 @@ def summarize(results: dict, info: dict, dry_run: bool) -> str:
              f"старт {c['period'][0]} … {c['period'][1]}; из них клиентов первой выгрузки "
              f"{count(c['overlap_clients_with_stage1'])}.",
              f"После очистки диалогов {count(n)} ({size}).", ""]
+    first = info.get("first_export")
+    if first:
+        lines[-1:-1] = [f"Клиенты сверены с первой выгрузкой {first['file']} (sha256 {first['sha256'][:16]}…), "
+                        "у которой те же хеши id, что у второй. В ней найдены все "
+                        f"{count(first['dialogs_stage1'])} диалогов этапа 1, клиенты ({count(first['clients'])}) "
+                        "соответствуют один к одному."]
     if dry_run:
         stage1 = info["stage1"].get(LEXICONS[0])
         same = stage1 is not None and same_numbers(results[LEXICONS[0]], stage1)
@@ -208,6 +254,9 @@ def summarize(results: dict, info: dict, dry_run: bool) -> str:
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("raw", type=Path, help="вторая выгрузка компании (CSV в формате первой)")
+    ap.add_argument("--first", type=Path,
+                    help="первая выгрузка с теми же хешами id, что у второй (если компания пересобрала обе); "
+                         "без него клиенты сверяются с data/dialogs.csv")
     ap.add_argument("--dry-run", action="store_true", help="проверочный прогон на первой выгрузке")
     ap.add_argument("--accept-small", action="store_true",
                     help=f"продолжить, если после очистки меньше {MIN_DIALOGS} диалогов (отступление от плана)")
@@ -227,10 +276,13 @@ def main(argv=None) -> None:
     stage1_path = ROOT / "data" / "dialogs.csv"
     if not stage1_path.exists() and not a.dry_run:
         sys.exit("Нет data/dialogs.csv первой выгрузки: без него нельзя проверить, что клиенты новые.")
-    stage1_clients = (set(pd.read_csv(stage1_path, usecols=["client_id"], dtype=str)["client_id"])
-                      if stage1_path.exists() else set())
+    first = check_first(a.first, stage1_path) if a.first else None
+    clients_from = a.first if a.first else stage1_path
+    stage1_clients = (set(pd.read_csv(clients_from, usecols=["client_id"], dtype=str)["client_id"])
+                      if clients_from.exists() else set())
     info = {"started": datetime.now().strftime("%Y-%m-%d %H:%M"), "dry_run": a.dry_run, "input": a.raw.name,
-            "input_sha256": sha256(a.raw), "checks": check_raw(a.raw, stage1_clients, a.dry_run), "code": code,
+            "input_sha256": sha256(a.raw), "first_export": first,
+            "checks": check_raw(a.raw, stage1_clients, a.dry_run), "code": code,
             "merchants_sha256": sha256(MERCHANTS) if MERCHANTS.exists() else None,
             "n_boot": N_BOOT, "lexicons": list(LEXICONS),
             "margins": {"main": experiment.MAIN_MARGIN, "ablation": experiment.ABLATION_MARGIN}}
