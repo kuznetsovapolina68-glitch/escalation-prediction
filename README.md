@@ -110,6 +110,8 @@ python scripts/extra_analyses.py --data data/dialogs.csv --out reports/extra
 # 4. Проверка метки ручной разметкой (docs/annotation_guide.md)
 python scripts/annotation_sample.py sample   # файлы для двух разметчиков
 python scripts/annotation_sample.py score    # каппа, согласие с авто-меткой
+#    и по флагу ручного действия из пересобранной первой выгрузки
+python scripts/flag_check.py выгрузка_1.csv --out reports/flag_check
 
 # 5. Прикладная часть: какую долю ответов операторов может взять бот
 python scripts/automation_potential.py dialogs_clean.csv \
@@ -143,6 +145,7 @@ scripts/
 ├── sensitivity.py              окно метки 3/7/14 дней, модель без контекста
 ├── extra_analyses.py           политика передачи, сегменты, сигнал в тексте
 ├── annotation_sample.py        ручная разметка: выборка, каппа, проверка метки
+├── flag_check.py               проверка метки по флагу ручного действия
 ├── automation_potential.py     что бот может взять у операторов
 ├── run_stage2.py               этап 2: приёмка выгрузки, запуск, итог
 ├── null_control.py             контроль ложных находок

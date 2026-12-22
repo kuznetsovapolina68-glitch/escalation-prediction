@@ -156,3 +156,24 @@ def test_stage2_code_must_match_frozen_tag():
     assert run_stage2.code_problem(ok) == ""
     assert "нет тега" in run_stage2.code_problem(ok | {"frozen_tag": None, "changed_since_tag": None})
     assert "escalation/features.py" in run_stage2.code_problem(ok | {"changed_since_tag": "escalation/features.py"})
+
+
+flag_check = load("flag_check")
+
+
+def test_flag_check_mapping_and_metrics(tmp_path):
+    cols = ["dialog_id", "client_id", "started_at", "turn", "role", "intent", "operator_action"]
+    stage1 = pd.DataFrame([["d1", "c1", "2026-04-01 10:00:00", 1, "client", "тема 1", ""],
+                           ["d1", "c1", "2026-04-01 10:00:00", 2, "bot", "тема 1", ""],
+                           ["d2", "c2", "2026-04-02 10:00:00", 1, "client", "тема 2", ""]], columns=cols)
+    first = stage1.replace({"d1": "D1", "d2": "D2", "c1": "x1", "c2": "x2"}).astype(str)
+    first["manual_action_7d"] = ["yes", "yes", "no"]
+    dup = first.iloc[[2]].replace({"D2": "D3"})  # дубль D2, убранный очисткой, с тем же флагом
+    flags = flag_check.flags_for(stage1.astype(str), pd.concat([first, dup]))
+    assert flags.to_dict() == {"d1": "yes", "d2": "no"}
+    with pytest.raises(SystemExit):  # у дублей разные флаги — сопоставление неоднозначно
+        flag_check.flags_for(stage1.astype(str), pd.concat([first, dup.assign(manual_action_7d="yes")]))
+    m = flag_check.metrics(pd.DataFrame({"y": [1, 1, 0, 0], "flag": ["yes", "no", "no", "no"]}))
+    # совпадение 3/4; κ = (0,75 − 0,5) / (1 − 0,5); флаг после y = 1 — 1/2, после y = 0 — 0
+    assert (m["agreement"], m["flag_if_y1"], m["flag_if_y0"]) == (0.75, 0.5, 0.0)
+    assert m["kappa"] == pytest.approx(0.5)
